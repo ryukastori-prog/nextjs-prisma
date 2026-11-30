@@ -66,14 +66,18 @@ export default function CharacterPanel({
   onOpenEpisode,
   episodeTitle,
   episodeCharacterIds,
+  focus,
 }: {
   onChange?: (list: { id: string; name: string; role: string; avatar?: string }[]) => void;
   appearances?: Record<string, Appearance[]>;
   onOpenEpisode?: (episodeId: string) => void;
   episodeTitle?: string;
   episodeCharacterIds?: string[];
+  focus?: { id: string; n: number };
 }) {
   const [open, setOpen] = useState(false);
+  const [charQuery, setCharQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
   const [characters, setCharacters] = useState<Character[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [form, setForm] = useState<Form | null>(null);
@@ -214,6 +218,33 @@ export default function CharacterPanel({
       setError("画像を読み込めませんでした");
     }
   };
+
+  useEffect(() => {
+    if (!focus) return;
+    setOpen(true);
+    setCharQuery("");
+    setRoleFilter("");
+    setExpandedId(focus.id);
+    const t = setTimeout(() => {
+      document
+        .getElementById(`char-${focus.id}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.n]);
+
+  const kw = charQuery.trim().toLowerCase();
+  const filtering = kw !== "" || roleFilter !== "";
+  const shown = characters.filter(
+    (c) =>
+      (roleFilter === "" || c.role === roleFilter) &&
+      (kw === "" ||
+        [c.name, c.role, c.personality, c.appearance, c.memo].some((t) =>
+          (t ?? "").toLowerCase().includes(kw)
+        ))
+  );
+  const usedRoles = ROLES.filter((r) => characters.some((c) => c.role === r));
 
   const resetLink = () => {
     setLinkFrom("");
@@ -380,8 +411,50 @@ export default function CharacterPanel({
             </p>
           )}
 
+          {characters.length >= 2 && (
+            <div className="space-y-1">
+              <div className="relative">
+                <input
+                  value={charQuery}
+                  onChange={(e) => setCharQuery(e.target.value)}
+                  placeholder="🔎 名前・性格・メモから検索"
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 pr-9 text-sm"
+                />
+                {charQuery && (
+                  <button
+                    onClick={() => setCharQuery("")}
+                    aria-label="検索をクリア"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 px-1"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+              {usedRoles.length > 1 && (
+                <div className="flex flex-wrap gap-1">
+                  {["", ...usedRoles].map((r) => (
+                    <button
+                      key={r || "all"}
+                      onClick={() => setRoleFilter(r)}
+                      className={`text-[11px] rounded-full border px-2 py-0.5 ${
+                        roleFilter === r
+                          ? "bg-indigo-600 text-white border-indigo-600"
+                          : "bg-white text-gray-600 border-gray-300"
+                      }`}
+                    >
+                      {r || "すべて"}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {filtering && shown.length === 0 && (
+                <p className="text-xs text-gray-500">該当するキャラクターはいません</p>
+              )}
+            </div>
+          )}
+
           <div className="space-y-2">
-            {characters.map((c) => {
+            {shown.map((c) => {
               const expanded = expandedId === c.id;
               return (
                 <div key={c.id} id={`char-${c.id}`} className="rounded-lg border border-gray-200">
@@ -407,7 +480,7 @@ export default function CharacterPanel({
                       </span>
                     )}
                   </button>
-                  {characters.length > 1 && (
+                  {characters.length > 1 && !filtering && (
                     <div className="flex flex-col border-l border-gray-100">
                       <button
                         onClick={() => moveChar(c.id, -1)}
