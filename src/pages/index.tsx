@@ -109,6 +109,7 @@ export default function Home() {
   const [outlineNote, setOutlineNote] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [chars, setChars] = useState<CharLite[]>([]);
+  const [focus, setFocus] = useState<{ id: string; n: number } | undefined>(undefined);
 
   const load = async (selectId?: string) => {
     try {
@@ -522,6 +523,7 @@ export default function Home() {
           onChange={setChars}
           appearances={appearances}
           episodeTitle={episode?.title}
+          focus={focus}
           episodeCharacterIds={episodeCharIds}
           onOpenEpisode={(id) => {
             const ep = episodes.find((e) => e.id === id);
@@ -563,8 +565,9 @@ export default function Home() {
                   .map((id) => chars.find((c) => c.id === id))
                   .filter((c): c is CharLite => !!c)
                   .map((c) => (
-                    <span
+                    <button
                       key={c.id}
+                      onClick={() => setFocus({ id: c.id, n: Date.now() })}
                       className="flex items-center gap-1 rounded-full bg-white border border-gray-200 pr-2 text-xs"
                     >
                       {c.avatar ? (
@@ -580,7 +583,7 @@ export default function Home() {
                         </span>
                       )}
                       {c.name}
-                    </span>
+                    </button>
                   ))}
               </section>
             )}
