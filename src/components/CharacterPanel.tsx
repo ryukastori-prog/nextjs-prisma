@@ -91,6 +91,8 @@ export default function CharacterPanel({
   const [linkTo, setLinkTo] = useState("");
   const [linkLabel, setLinkLabel] = useState("");
   const [moveMode, setMoveMode] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [importing, setImporting] = useState(false);
   const [editEdge, setEditEdge] = useState<{ from: string; idx: number } | null>(null);
   const [editLabel, setEditLabel] = useState("");
 
@@ -275,6 +277,98 @@ export default function CharacterPanel({
       setError("関係を保存できませんでした");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const exportJson = () => {
+    const data = {
+      app: "mangasync-characters",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      characters: characters.map((c) => ({
+        id: c.id,
+        name: c.name,
+        role: c.role,
+        personality: c.personality,
+        appearance: c.appearance,
+        memo: c.memo,
+        relations: parseRel(c.relations ?? "[]"),
+        layoutX: c.layoutX ?? null,
+        layoutY: c.layoutY ?? null,
+        avatar: c.avatar ?? "",
+      })),
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `characters-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setNotice(`${characters.length}人分を書き出しました`);
+  };
+
+  const importJson = async (file: File) => {
+    if (importing) return;
+    setImporting(true);
+    setNotice("");
+    setError("");
+    try {
+      const data = JSON.parse(await file.text());
+      if (data?.app !== "mangasync-characters" || !Array.isArray(data.characters)) {
+        setError("このファイルは読み込めません（MangaSyncのキャラクター書き出しではありません）");
+        return;
+      }
+      const room = Math.max(0, 200 - characters.length);
+      const items = data.characters.slice(0, room);
+      const idMap = new Map<string, string>();
+      const created: Character[] = [];
+      for (const it of items) {
+        if (!it?.name) continue;
+        const c: Character = await send("POST", {
+          name: it.name,
+          role: it.role,
+          personality: it.personality,
+          appearance: it.appearance,
+          memo: it.memo,
+          relations: "[]",
+          avatar: it.avatar,
+        });
+        idMap.set(String(it.id), c.id);
+        created.push(c);
+      }
+      for (const it of items) {
+        const newId = idMap.get(String(it?.id));
+        const c = created.find((x) => x.id === newId);
+        if (!c || !Array.isArray(it.relations)) continue;
+        const rels = it.relations
+          .map((r: { targetId?: unknown; label?: unknown }) => ({
+            targetId: idMap.get(String(r?.targetId)) ?? "",
+            label: String(r?.label ?? ""),
+          }))
+          .filter((r: Relation) => r.targetId);
+        if (rels.length) await send("PATCH", { ...c, relations: JSON.stringify(rels) });
+      }
+      const layout = items
+        .map((it: { id?: unknown; layoutX?: unknown; layoutY?: unknown }) => ({
+          id: idMap.get(String(it?.id)) ?? "",
+          x: typeof it?.layoutX === "number" ? it.layoutX : null,
+          y: typeof it?.layoutY === "number" ? it.layoutY : null,
+        }))
+        .filter((l: { id: string; x: number | null }) => l.id && l.x !== null);
+      if (layout.length) await send("PATCH", { layout });
+      await load();
+      setNotice(
+        `${created.length}人を追加しました` +
+          (data.characters.length > items.length ? "（200人の上限のため一部は読み込めませんでした）" : "")
+      );
+    } catch {
+      setError("読み込み中に失敗しました。一部だけ追加されている場合があります");
+      await load();
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -946,12 +1040,43 @@ export default function CharacterPanel({
               </div>
             </div>
           ) : (
-            <button
-              onClick={() => setForm({ ...emptyForm })}
-              className="text-xs border border-indigo-200 text-indigo-700 rounded-lg px-3 py-1.5"
-            >
-              ➕ キャラクターを追加
-            </button>
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => setForm({ ...emptyForm })}
+                  className="text-xs border border-indigo-200 text-indigo-700 rounded-lg px-3 py-1.5"
+                >
+                  ➕ キャラクターを追加
+                </button>
+                {characters.length > 0 && (
+                  <button
+                    onClick={exportJson}
+                    className="text-xs border border-gray-300 text-gray-600 rounded-lg px-3 py-1.5"
+                  >
+                    ⬇️ 書き出し
+                  </button>
+                )}
+                <label
+                  className={`text-xs border border-gray-300 text-gray-600 rounded-lg px-3 py-1.5 ${
+                    importing ? "opacity-40" : "cursor-pointer"
+                  }`}
+                >
+                  {importing ? "読み込み中…" : "⬆️ 読み込み（追加）"}
+                  <input
+                    type="file"
+                    accept="application/json,.json"
+                    disabled={importing}
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (f) importJson(f);
+                    }}
+                  />
+                </label>
+              </div>
+              {notice && <p className="text-xs text-green-700">{notice}</p>}
+            </div>
           )}
         </div>
       )}
