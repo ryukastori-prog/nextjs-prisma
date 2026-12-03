@@ -106,6 +106,7 @@ export default function Home() {
   const [query, setQuery] = useState("");
   const [outline, setOutline] = useState<Outline>(emptyOutline);
   const [outlineOpen, setOutlineOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [outlineNote, setOutlineNote] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [chars, setChars] = useState<CharLite[]>([]);
@@ -254,7 +255,7 @@ export default function Home() {
     }
   };
 
-  const insertOutlineToDraft = () => {
+  const outlineParts = () => {
     const parts: string[] = [];
     if (outline.synopsis.trim()) parts.push(`【あらすじ】\n${outline.synopsis.trim()}`);
     ACTS.forEach((a) => {
@@ -273,6 +274,38 @@ export default function Home() {
         );
       }
     });
+    return parts;
+  };
+
+  const outlineText = () =>
+    `${episode?.title ?? ""}\n\n` + outlineParts().join("\n\n") + "\n";
+
+  const exportOutlineText = () => {
+    if (outlineParts().length === 0) return;
+    const blob = new Blob([outlineText()], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(episode?.title || "outline").replace(/[\\/:*?"<>|]/g, "_")}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const copyOutlineText = async () => {
+    if (outlineParts().length === 0) return;
+    try {
+      await navigator.clipboard.writeText(outlineText());
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* コピーできない環境 */
+    }
+  };
+
+  const insertOutlineToDraft = () => {
+    const parts = outlineParts();
     if (parts.length === 0) return;
     if (
       draftText.trim() &&
@@ -726,6 +759,18 @@ export default function Home() {
                       className="rounded-lg border border-indigo-200 text-indigo-700 px-4 py-2 text-sm"
                     >
                       ✍️ 構成から本文の下書きを作る
+                    </button>
+                    <button
+                      onClick={exportOutlineText}
+                      className="rounded-lg border border-gray-300 text-gray-600 px-4 py-2 text-sm"
+                    >
+                      📤 テキストで書き出し
+                    </button>
+                    <button
+                      onClick={copyOutlineText}
+                      className="rounded-lg border border-gray-300 text-gray-600 px-4 py-2 text-sm"
+                    >
+                      {copied ? "✅ コピーしました" : "📋 コピー"}
                     </button>
                   </div>
 
