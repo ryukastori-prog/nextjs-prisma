@@ -54,6 +54,28 @@ const ACTS: { key: "ki" | "sho" | "ten" | "ketsu"; label: string; hint: string }
   { key: "ketsu", label: "結", hint: "結末：決着と次への引き" },
 ];
 
+const outlineToParts = (o: Outline, chars: CharLite[]): string[] => {
+  const parts: string[] = [];
+  if (o.synopsis.trim()) parts.push(`【あらすじ】\n${o.synopsis.trim()}`);
+  ACTS.forEach((a) => {
+    if (o[a.key].trim()) parts.push(`【${a.label}】\n${o[a.key].trim()}`);
+  });
+  o.scenes.forEach((s, i) => {
+    if (s.title.trim() || s.body.trim()) {
+      const names = s.characterIds
+        .map((id) => chars.find((c) => c.id === id)?.name)
+        .filter(Boolean)
+        .join("、");
+      parts.push(
+        `【シーン${i + 1}${s.title.trim() ? "：" + s.title.trim() : ""}】\n` +
+          (names ? `登場：${names}\n` : "") +
+          s.body.trim()
+      );
+    }
+  });
+  return parts;
+};
+
 const parseOutline = (raw: string): Outline => {
   try {
     const o = JSON.parse(raw);
@@ -277,6 +299,29 @@ export default function Home() {
     return parts;
   };
 
+  const exportAll = () => {
+    if (episodes.length === 0) return;
+    const bar = "=".repeat(24);
+    const blocks = episodes.map((ep, i) => {
+      const body = (ep.versions[0]?.text ?? "").trim();
+      const parts = outlineToParts(parseOutline(ep.outline), chars);
+      return (
+        `${bar}\n第${i + 1}話　${ep.title}\n${bar}\n\n` +
+        (body ? `【本文】\n${body}\n\n` : "") +
+        (parts.length ? `---- 構成 ----\n${parts.join("\n\n")}\n` : "")
+      ).trimEnd();
+    });
+    const blob = new Blob([blocks.join("\n\n\n") + "\n"], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `mangasync-all-${new Date().toISOString().slice(0, 10)}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   const outlineText = () =>
     `${episode?.title ?? ""}\n\n` + outlineParts().join("\n\n") + "\n";
 
@@ -441,7 +486,17 @@ export default function Home() {
         )}
 
         <section>
-          <h2 className="text-sm font-bold text-gray-500 mb-2">📖 エピソード</h2>
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="text-sm font-bold text-gray-500">📖 エピソード</h2>
+            {episodes.length > 0 && (
+              <button
+                onClick={exportAll}
+                className="text-xs border border-gray-300 text-gray-600 rounded-lg px-2 py-1"
+              >
+                📦 全話を書き出し
+              </button>
+            )}
+          </div>
           {episodes.length > 0 && (
             <div className="relative mb-2">
               <input
