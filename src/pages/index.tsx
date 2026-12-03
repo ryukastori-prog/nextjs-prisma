@@ -129,6 +129,7 @@ export default function Home() {
   const [outline, setOutline] = useState<Outline>(emptyOutline);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("");
   const [outlineNote, setOutlineNote] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [chars, setChars] = useState<CharLite[]>([]);
@@ -191,16 +192,19 @@ export default function Home() {
 
   const keyword = query.trim().toLowerCase();
   const searching = keyword !== "";
+  const filtering = searching || statusFilter !== "";
   const matchesText = (e: Episode) =>
     e.versions.some((v) => v.text.toLowerCase().includes(keyword));
-  const visibleEpisodes = searching
+  const visibleEpisodes = filtering
     ? episodes.filter(
-        (e) => e.title.toLowerCase().includes(keyword) || matchesText(e)
+        (e) =>
+          (statusFilter === "" || e.status === statusFilter) &&
+          (!searching || e.title.toLowerCase().includes(keyword) || matchesText(e))
       )
     : episodes;
 
   const moveEpisode = async (id: string, dir: -1 | 1) => {
-    if (saving || searching) return;
+    if (saving || filtering) return;
     const i = episodes.findIndex((e) => e.id === id);
     const j = i + dir;
     if (i < 0 || j < 0 || j >= episodes.length) return;
@@ -516,6 +520,26 @@ export default function Home() {
               )}
             </div>
           )}
+          {episodes.length > 0 && (
+            <div className="flex flex-wrap gap-1 mb-2">
+              {["", ...STATUSES].map((s) => (
+                <button
+                  key={s || "all"}
+                  onClick={() => setStatusFilter(s)}
+                  className={`text-[11px] rounded-full border px-2 py-0.5 ${
+                    statusFilter === s
+                      ? "bg-indigo-600 text-white border-indigo-600"
+                      : "bg-white text-gray-600 border-gray-300"
+                  }`}
+                >
+                  {s || "すべて"}
+                </button>
+              ))}
+            </div>
+          )}
+          {!loading && filtering && visibleEpisodes.length === 0 && (
+            <p className="text-xs text-gray-500 mb-2">該当するエピソードはありません</p>
+          )}
           {loading ? (
             <p className="text-sm text-gray-500">⏳ 読み込み中...</p>
           ) : (
@@ -555,7 +579,7 @@ export default function Home() {
                         {e.status}
                       </span>
                     </button>
-                    {!searching && episodes.length > 1 && (
+                    {!filtering && episodes.length > 1 && (
                       <div className="flex flex-col border-l border-gray-100">
                         <button
                           onClick={() => moveEpisode(e.id, -1)}
