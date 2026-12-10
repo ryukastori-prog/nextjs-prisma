@@ -303,8 +303,52 @@ export default function Home() {
     return parts;
   };
 
-  const exportAll = () => {
+  const characterSection = async (): Promise<string> => {
+    try {
+      const res = await fetch("/api/characters");
+      if (!res.ok) return "";
+      const list: {
+        id: string;
+        name: string;
+        role: string;
+        personality: string;
+        appearance: string;
+        memo: string;
+        relations: string;
+      }[] = await res.json();
+      if (!Array.isArray(list) || list.length === 0) return "";
+      const nameOf = (id: string) => list.find((c) => c.id === id)?.name ?? "";
+      const lines = list.map((c) => {
+        let rels: { targetId?: string; label?: string }[] = [];
+        try {
+          const r = JSON.parse(c.relations || "[]");
+          if (Array.isArray(r)) rels = r;
+        } catch {
+          /* 関係データが壊れている場合は無視 */
+        }
+        const relText = rels
+          .filter((r) => nameOf(String(r.targetId)))
+          .map((r) => `${nameOf(String(r.targetId))}（${r.label ?? ""}）`)
+          .join("、");
+        return [
+          `■ ${c.name}${c.role ? `（${c.role}）` : ""}`,
+          c.personality.trim() && `性格：${c.personality.trim()}`,
+          c.appearance.trim() && `外見：${c.appearance.trim()}`,
+          c.memo.trim() && `メモ：${c.memo.trim()}`,
+          relText && `関係：${relText}`,
+        ]
+          .filter(Boolean)
+          .join("\n");
+      });
+      return `【キャラクター一覧】\n\n${lines.join("\n\n")}`;
+    } catch {
+      return "";
+    }
+  };
+
+  const exportAll = async () => {
     if (episodes.length === 0) return;
+    const charText = await characterSection();
     const bar = "=".repeat(24);
     const blocks = episodes.map((ep, i) => {
       const body = (ep.versions[0]?.text ?? "").trim();
@@ -315,7 +359,8 @@ export default function Home() {
         (parts.length ? `---- 構成 ----\n${parts.join("\n\n")}\n` : "")
       ).trimEnd();
     });
-    const blob = new Blob([blocks.join("\n\n\n") + "\n"], { type: "text/plain;charset=utf-8" });
+    const all = (charText ? [charText, ...blocks] : blocks).join("\n\n\n") + "\n";
+    const blob = new Blob([all], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
