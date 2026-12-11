@@ -125,6 +125,20 @@ export default async function handler(
       return res.status(200).json({ id, outline, version });
     }
 
+    if (req.method === "PATCH" && req.body?.targetChars !== undefined) {
+      const id = String(req.body?.id ?? "");
+      const n = Math.floor(Number(req.body.targetChars));
+      if (!id || !Number.isFinite(n) || n < 0 || n > 1000000) {
+        return res.status(400).json({ error: "入力が正しくありません" });
+      }
+      const result = await prisma.episode.updateMany({
+        where: { id, userId: user.id },
+        data: { targetChars: n },
+      });
+      if (result.count === 0) return res.status(404).json({ error: "見つかりません" });
+      return res.status(200).json({ id, targetChars: n });
+    }
+
     if (req.method === "PATCH") {
       const id = String(req.body?.id ?? "");
       const status = String(req.body?.status ?? "");
