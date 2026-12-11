@@ -23,6 +23,7 @@ type Episode = {
   title: string;
   status: string;
   outline: string;
+  targetChars?: number;
   versions: Version[];
   outlineVersions: OutlineVersion[];
 };
@@ -130,6 +131,7 @@ export default function Home() {
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [statusFilter, setStatusFilter] = useState("");
+  const [targetEdit, setTargetEdit] = useState<string | null>(null);
   const [outlineNote, setOutlineNote] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [chars, setChars] = useState<CharLite[]>([]);
@@ -164,11 +166,30 @@ export default function Home() {
     setOutline(parseOutline(ep?.outline ?? ""));
     setOutlineNote("");
     setHistoryOpen(false);
+    setTargetEdit(null);
   }, [episodeId]);
 
   const episode = episodes.find((e) => e.id === episodeId);
   const current = episode?.versions[versionIndex];
   const previous = episode?.versions[versionIndex + 1];
+  const target = episode?.targetChars ?? 0;
+  const written = countChars(draftText);
+  const pct = target > 0 ? Math.floor((written / target) * 100) : 0;
+
+  const saveTarget = async () => {
+    if (!episode || targetEdit === null) return;
+    const n = Math.max(
+      0,
+      Math.min(1000000, Math.floor(Number(targetEdit.replace(/[,，\s]/g, "")) || 0))
+    );
+    try {
+      await send("/api/episodes", "PATCH", { id: episode.id, targetChars: n });
+      setEpisodes(episodes.map((e) => (e.id === episode.id ? { ...e, targetChars: n } : e)));
+      setTargetEdit(null);
+    } catch {
+      setError("目標文字数を保存できませんでした");
+    }
+  };
 
   const appearances: Record<string, Appearance[]> = {};
   episodes.forEach((ep) => {
@@ -713,6 +734,55 @@ export default function Home() {
               >
                 🗑️ エピソード削除
               </button>
+            </section>
+
+            <section className="text-sm space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="text-gray-500">🎯 目標文字数</span>
+                {targetEdit !== null ? (
+                  <>
+                    <input
+                      inputMode="numeric"
+                      value={targetEdit}
+                      onChange={(e) => setTargetEdit(e.target.value)}
+                      placeholder="例：3000"
+                      className="w-24 rounded-lg border border-gray-300 px-2 py-1"
+                    />
+                    <button
+                      onClick={saveTarget}
+                      className="text-xs rounded-lg bg-indigo-600 text-white px-2 py-1"
+                    >
+                      保存
+                    </button>
+                    <button
+                      onClick={() => setTargetEdit(null)}
+                      className="text-xs rounded-lg border border-gray-300 text-gray-600 px-2 py-1"
+                    >
+                      キャンセル
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    onClick={() => setTargetEdit(target > 0 ? String(target) : "")}
+                    className="text-xs rounded-lg border border-gray-300 text-gray-600 px-2 py-1"
+                  >
+                    {target > 0 ? `${target.toLocaleString()}文字` : "設定する"}
+                  </button>
+                )}
+              </div>
+              {target > 0 && (
+                <div>
+                  <div className="h-2 rounded-full bg-gray-200 overflow-hidden">
+                    <div
+                      className={`h-full ${pct >= 100 ? "bg-green-500" : "bg-indigo-500"}`}
+                      style={{ width: `${Math.min(100, pct)}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-gray-500 mt-0.5">
+                    入力欄 {written.toLocaleString()} / {target.toLocaleString()}文字（{pct}%）
+                  </p>
+                </div>
+              )}
             </section>
 
             {episodeCharIds.length > 0 && (
