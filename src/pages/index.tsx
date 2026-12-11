@@ -218,7 +218,11 @@ export default function Home() {
   const searching = keyword !== "";
   const filtering = searching || statusFilter !== "";
   const matchesText = (e: Episode) =>
-    e.versions.some((v) => v.text.toLowerCase().includes(keyword));
+    e.versions.some(
+      (v) =>
+        v.text.toLowerCase().includes(keyword) ||
+        (v.note ?? "").toLowerCase().includes(keyword)
+    );
   const visibleEpisodes = filtering
     ? episodes.filter(
         (e) =>
@@ -575,7 +579,7 @@ export default function Home() {
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="🔎 タイトル・本文から検索"
+                placeholder="🔎 タイトル・本文・変更メモから検索"
                 className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 pr-9 text-sm"
               />
               {query && (
@@ -653,7 +657,7 @@ export default function Home() {
                             )}%）`}
                           {searching &&
                             !e.title.toLowerCase().includes(keyword) &&
-                            " ・本文に一致"}
+                            " ・本文・メモに一致"}
                         </span>
                       </span>
                       <span
