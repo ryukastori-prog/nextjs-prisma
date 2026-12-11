@@ -37,6 +37,7 @@ model Episode {
   status    String    @default("執筆中")
   position  Int       @default(0)
   outline   String    @default("")
+  targetChars Int     @default(0)
   createdAt DateTime  @default(now())
   versions  Version[]
 
