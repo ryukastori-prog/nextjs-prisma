@@ -640,6 +640,9 @@ export default function Home() {
                           {e.title}
                         </span>
                         <span className="block text-[11px] text-gray-400">
+                          {(e.targetChars ?? 0) > 0 &&
+                            countChars(latest) >= (e.targetChars ?? 0) &&
+                            "✅ "}
                           {countChars(latest).toLocaleString()}文字
                           {(e.targetChars ?? 0) > 0 &&
                             ` / ${(e.targetChars ?? 0).toLocaleString()}（${Math.floor(
