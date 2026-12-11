@@ -587,6 +587,15 @@ export default function Home() {
             </div>
           )}
           {episodes.length > 0 && (
+            <p className="text-[11px] text-gray-400 mb-1">
+              全{episodes.length}話・合計{" "}
+              {episodes
+                .reduce((sum, e) => sum + countChars(e.versions[0]?.text ?? ""), 0)
+                .toLocaleString()}
+              文字
+            </p>
+          )}
+          {episodes.length > 0 && (
             <div className="flex flex-wrap gap-1 mb-2">
               {["", ...STATUSES].map((s) => (
                 <button
@@ -632,6 +641,10 @@ export default function Home() {
                         </span>
                         <span className="block text-[11px] text-gray-400">
                           {countChars(latest).toLocaleString()}文字
+                          {(e.targetChars ?? 0) > 0 &&
+                            ` / ${(e.targetChars ?? 0).toLocaleString()}（${Math.floor(
+                              (countChars(latest) / (e.targetChars ?? 1)) * 100
+                            )}%）`}
                           {searching &&
                             !e.title.toLowerCase().includes(keyword) &&
                             " ・本文に一致"}
