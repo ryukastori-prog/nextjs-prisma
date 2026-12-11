@@ -132,6 +132,7 @@ export default function Home() {
   const [copied, setCopied] = useState(false);
   const [statusFilter, setStatusFilter] = useState("");
   const [targetEdit, setTargetEdit] = useState<string | null>(null);
+  const [unlocked, setUnlocked] = useState(false);
   const [outlineNote, setOutlineNote] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [chars, setChars] = useState<CharLite[]>([]);
@@ -167,12 +168,14 @@ export default function Home() {
     setOutlineNote("");
     setHistoryOpen(false);
     setTargetEdit(null);
+    setUnlocked(false);
   }, [episodeId]);
 
   const episode = episodes.find((e) => e.id === episodeId);
   const current = episode?.versions[versionIndex];
   const previous = episode?.versions[versionIndex + 1];
   const target = episode?.targetChars ?? 0;
+  const locked = episode?.status === "確定" && !unlocked;
   const written = countChars(draftText);
   const pct = target > 0 ? Math.floor((written / target) * 100) : 0;
 
@@ -1114,9 +1117,21 @@ export default function Home() {
 
             <section className="bg-white rounded-xl border border-gray-200 p-4 space-y-2">
               <h3 className="font-bold">💾 新しいバージョンとして保存</h3>
+              {locked && (
+                <div className="flex items-center gap-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs p-2">
+                  <span className="flex-1">🔒 「確定」のエピソードです。誤って編集しないよう保護しています。</span>
+                  <button
+                    onClick={() => setUnlocked(true)}
+                    className="shrink-0 rounded-lg border border-amber-300 bg-white px-2 py-1"
+                  >
+                    🔓 ロック解除
+                  </button>
+                </div>
+              )}
               <textarea
                 value={draftText}
                 onChange={(e) => setDraftText(e.target.value)}
+                readOnly={locked}
                 rows={8}
                 placeholder="ここに原作の本文を書きます"
                 className="w-full rounded-lg border border-gray-300 p-3 text-sm leading-relaxed"
@@ -1145,7 +1160,7 @@ export default function Home() {
               />
               <button
                 onClick={saveVersion}
-                disabled={saving}
+                disabled={saving || locked}
                 className="w-full rounded-lg bg-indigo-600 text-white py-2 text-sm disabled:opacity-40"
               >
                 💾 v{(episode.versions[0]?.number ?? 0) + 1} として保存
