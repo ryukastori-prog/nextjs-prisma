@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "Episode" ADD COLUMN "targetChars" INTEGER NOT NULL DEFAULT 0;
