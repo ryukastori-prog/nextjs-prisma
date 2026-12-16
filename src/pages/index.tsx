@@ -133,6 +133,8 @@ export default function Home() {
   const [statusFilter, setStatusFilter] = useState("");
   const [targetEdit, setTargetEdit] = useState<string | null>(null);
   const [unlocked, setUnlocked] = useState(false);
+  const [histQuery, setHistQuery] = useState("");
+  const [logOpen, setLogOpen] = useState(false);
   const [outlineNote, setOutlineNote] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [chars, setChars] = useState<CharLite[]>([]);
@@ -169,6 +171,7 @@ export default function Home() {
     setHistoryOpen(false);
     setTargetEdit(null);
     setUnlocked(false);
+    setHistQuery("");
   }, [episodeId]);
 
   const episode = episodes.find((e) => e.id === episodeId);
@@ -176,6 +179,28 @@ export default function Home() {
   const previous = episode?.versions[versionIndex + 1];
   const target = episode?.targetChars ?? 0;
   const locked = episode?.status === "確定" && !unlocked;
+  const histKw = histQuery.trim().toLowerCase();
+
+  const writingLog = () => {
+    const dayOf = (t: number) =>
+      new Date(t).toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" });
+    const sums: Record<string, number> = {};
+    episodes.forEach((ep) =>
+      ep.versions.forEach((v, i) => {
+        const prev = ep.versions[i + 1];
+        const d = countChars(v.text) - (prev ? countChars(prev.text) : 0);
+        if (d > 0) {
+          const key = dayOf(new Date(v.createdAt).getTime());
+          sums[key] = (sums[key] ?? 0) + d;
+        }
+      })
+    );
+    const now = Date.now();
+    return Array.from({ length: 14 }, (_, k) => {
+      const key = dayOf(now - (13 - k) * 86400000);
+      return { key, n: sums[key] ?? 0 };
+    });
+  };
   const written = countChars(draftText);
   const pct = target > 0 ? Math.floor((written / target) * 100) : 0;
 
@@ -601,6 +626,48 @@ export default function Home() {
                 .toLocaleString()}
               文字
             </p>
+          )}
+          {episodes.length > 0 && (
+            <div className="mb-2">
+              <button
+                onClick={() => setLogOpen(!logOpen)}
+                className="text-[11px] text-indigo-700 underline"
+              >
+                📈 執筆の記録（直近14日）{logOpen ? "▲" : "▼"}
+              </button>
+              {logOpen &&
+                (() => {
+                  const days = writingLog();
+                  const max = Math.max(1, ...days.map((d) => d.n));
+                  const total = days.reduce((s, d) => s + d.n, 0);
+                  return (
+                    <div className="mt-1 rounded-lg border border-gray-200 bg-white p-2">
+                      <div className="flex items-end gap-1 h-24">
+                        {days.map((d) => (
+                          <div key={d.key} className="flex-1 flex flex-col items-center justify-end h-full">
+                            <span className="text-[8px] text-gray-400">{d.n > 0 ? d.n : ""}</span>
+                            <div
+                              className="w-full rounded-t bg-indigo-400"
+                              style={{ height: `${Math.max(d.n > 0 ? 3 : 0, (d.n / max) * 100)}%` }}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex gap-1">
+                        {days.map((d) => (
+                          <span key={d.key} className="flex-1 text-center text-[9px] text-gray-400">
+                            {Number(d.key.slice(8))}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="text-[10px] text-gray-500 mt-1">
+                        14日間で +{total.toLocaleString()}文字（1日あたり約
+                        {Math.round(total / 14).toLocaleString()}文字）。各版の増えた分を、保存した日ごとに集計しています。削除した版は含まれません。
+                      </p>
+                    </div>
+                  );
+                })()}
+            </div>
           )}
           {episodes.length > 0 && (
             <div className="flex flex-wrap gap-1 mb-2">
@@ -1054,8 +1121,19 @@ export default function Home() {
               <h2 className="text-sm font-bold text-gray-500 mb-2">
                 🕒 バージョン履歴
               </h2>
+              {episode.versions.length >= 3 && (
+                <input
+                  value={histQuery}
+                  onChange={(e) => setHistQuery(e.target.value)}
+                  placeholder="🔎 履歴を本文・変更メモで絞り込み"
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm mb-2"
+                />
+              )}
               <div className="flex gap-2 overflow-x-auto pb-1">
-                {episode.versions.map((v, i) => (
+                {episode.versions.map((v, i) =>
+                  histKw !== "" &&
+                  i !== versionIndex &&
+                  !`${v.note} ${v.text}`.toLowerCase().includes(histKw) ? null : (
                   <button
                     key={v.id}
                     onClick={() => selectVersion(i)}
@@ -1070,7 +1148,8 @@ export default function Home() {
                       {formatDate(v.createdAt)}
                     </span>
                   </button>
-                ))}
+                  )
+                )}
               </div>
             </section>
 
