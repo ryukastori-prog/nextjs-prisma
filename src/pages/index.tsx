@@ -135,6 +135,32 @@ export default function Home() {
   const [unlocked, setUnlocked] = useState(false);
   const [histQuery, setHistQuery] = useState("");
   const [logOpen, setLogOpen] = useState(false);
+  const [logDays, setLogDays] = useState(14);
+  const [dailyGoal, setDailyGoal] = useState(0);
+  const [goalEdit, setGoalEdit] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const g = Number(localStorage.getItem("mangasync_dailyGoal"));
+      if (Number.isFinite(g) && g > 0) setDailyGoal(g);
+    } catch {
+      /* 保存領域が使えない環境 */
+    }
+  }, []);
+
+  const saveGoal = () => {
+    const n = Math.max(
+      0,
+      Math.min(100000, Math.floor(Number((goalEdit ?? "").replace(/[,，\s]/g, "")) || 0))
+    );
+    setDailyGoal(n);
+    setGoalEdit(null);
+    try {
+      localStorage.setItem("mangasync_dailyGoal", String(n));
+    } catch {
+      /* 保存できなくても画面上では使える */
+    }
+  };
   const [outlineNote, setOutlineNote] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [chars, setChars] = useState<CharLite[]>([]);
@@ -196,8 +222,8 @@ export default function Home() {
       })
     );
     const now = Date.now();
-    return Array.from({ length: 14 }, (_, k) => {
-      const key = dayOf(now - (13 - k) * 86400000);
+    return Array.from({ length: logDays }, (_, k) => {
+      const key = dayOf(now - (logDays - 1 - k) * 86400000);
       return { key, n: sums[key] ?? 0 };
     });
   };
@@ -633,21 +659,74 @@ export default function Home() {
                 onClick={() => setLogOpen(!logOpen)}
                 className="text-[11px] text-indigo-700 underline"
               >
-                📈 執筆の記録（直近14日）{logOpen ? "▲" : "▼"}
+                📈 執筆の記録（直近{logDays}日）{logOpen ? "▲" : "▼"}
               </button>
               {logOpen &&
                 (() => {
                   const days = writingLog();
                   const max = Math.max(1, ...days.map((d) => d.n));
                   const total = days.reduce((s, d) => s + d.n, 0);
+                  const today = days[days.length - 1]?.n ?? 0;
+                  const achieved = dailyGoal > 0 ? days.filter((d) => d.n >= dailyGoal).length : 0;
                   return (
                     <div className="mt-1 rounded-lg border border-gray-200 bg-white p-2">
+                      <div className="flex flex-wrap items-center gap-1 mb-2">
+                        {[7, 14, 30].map((n) => (
+                          <button
+                            key={n}
+                            onClick={() => setLogDays(n)}
+                            className={`text-[11px] rounded-full border px-2 py-0.5 ${
+                              logDays === n
+                                ? "bg-indigo-600 text-white border-indigo-600"
+                                : "bg-white text-gray-600 border-gray-300"
+                            }`}
+                          >
+                            {n}日
+                          </button>
+                        ))}
+                        <span className="ml-auto text-[11px] text-gray-500">🎯 1日の目標</span>
+                        {goalEdit !== null ? (
+                          <>
+                            <input
+                              inputMode="numeric"
+                              value={goalEdit}
+                              onChange={(e) => setGoalEdit(e.target.value)}
+                              placeholder="例：1000"
+                              className="w-20 rounded-lg border border-gray-300 px-2 py-0.5 text-xs"
+                            />
+                            <button
+                              onClick={saveGoal}
+                              className="text-[11px] rounded-lg bg-indigo-600 text-white px-2 py-0.5"
+                            >
+                              保存
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            onClick={() => setGoalEdit(dailyGoal > 0 ? String(dailyGoal) : "")}
+                            className="text-[11px] rounded-lg border border-gray-300 text-gray-600 px-2 py-0.5"
+                          >
+                            {dailyGoal > 0 ? `${dailyGoal.toLocaleString()}文字` : "設定する"}
+                          </button>
+                        )}
+                      </div>
+                      {dailyGoal > 0 && (
+                        <p className="text-[11px] text-gray-600 mb-1">
+                          今日 {today.toLocaleString()} / {dailyGoal.toLocaleString()}文字
+                          {today >= dailyGoal ? " ✅ 達成" : `（あと${(dailyGoal - today).toLocaleString()}）`}
+                          ・{logDays}日中 {achieved}日 達成
+                        </p>
+                      )}
                       <div className="flex items-end gap-1 h-24">
                         {days.map((d) => (
                           <div key={d.key} className="flex-1 flex flex-col items-center justify-end h-full">
-                            <span className="text-[8px] text-gray-400">{d.n > 0 ? d.n : ""}</span>
+                            <span className="text-[8px] text-gray-400">
+                              {d.n > 0 && logDays <= 14 ? d.n : ""}
+                            </span>
                             <div
-                              className="w-full rounded-t bg-indigo-400"
+                              className={`w-full rounded-t ${
+                                dailyGoal > 0 && d.n >= dailyGoal ? "bg-green-500" : "bg-indigo-400"
+                              }`}
                               style={{ height: `${Math.max(d.n > 0 ? 3 : 0, (d.n / max) * 100)}%` }}
                             />
                           </div>
@@ -661,8 +740,8 @@ export default function Home() {
                         ))}
                       </div>
                       <p className="text-[10px] text-gray-500 mt-1">
-                        14日間で +{total.toLocaleString()}文字（1日あたり約
-                        {Math.round(total / 14).toLocaleString()}文字）。各版の増えた分を、保存した日ごとに集計しています。削除した版は含まれません。
+                        {logDays}日間で +{total.toLocaleString()}文字（1日あたり約
+                        {Math.round(total / logDays).toLocaleString()}文字）。各版の増えた分を、保存した日ごとに集計しています。削除した版は含まれません。
                       </p>
                     </div>
                   );
