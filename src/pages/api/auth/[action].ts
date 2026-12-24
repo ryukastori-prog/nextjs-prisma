@@ -49,7 +49,7 @@ export default async function handler(
         client_id: clientId,
         redirect_uri: redirectUri,
         response_type: "code",
-        scope: "openid email",
+        scope: "openid",
         state,
         prompt: "select_account",
       });
@@ -105,20 +105,11 @@ export default async function handler(
 
       // メールアドレスは保存しない。Googleが各ユーザーに振る固定IDだけを保存する。
       const key = `g:${sub}`;
-      let user = await prisma.user.findUnique({ where: { googleId: key } });
-      if (!user) {
-        // 以前のメールアドレスで登録済みのアカウントは、初回ログイン時にIDへ切り替える（メールは消える）
-        const legacy =
-          info.email && info.email_verified === true
-            ? String(info.email).trim().toLowerCase()
-            : "";
-        const old = legacy
-          ? await prisma.user.findUnique({ where: { googleId: legacy } })
-          : null;
-        user = old
-          ? await prisma.user.update({ where: { id: old.id }, data: { googleId: key } })
-          : await prisma.user.create({ data: { googleId: key } });
-      }
+      const user = await prisma.user.upsert({
+        where: { googleId: key },
+        update: {},
+        create: { googleId: key },
+      });
       await createSession(res, user.id);
       return res.redirect("/");
     }
