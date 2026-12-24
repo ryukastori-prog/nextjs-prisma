@@ -7,7 +7,7 @@ const ERRORS: Record<string, string> = {
 };
 
 export default function AuthGate({ children }: { children: ReactNode }) {
-  const [email, setEmail] = useState<string | null>(null);
+  const [loggedIn, setLoggedIn] = useState(false);
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState("");
 
@@ -19,14 +19,14 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     }
     fetch("/api/auth/me")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setEmail(d?.email ?? null))
-      .catch(() => setEmail(null))
+      .then((d) => setLoggedIn(Boolean(d?.ok)))
+      .catch(() => setLoggedIn(false))
       .finally(() => setChecking(false));
   }, []);
 
   const logout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
-    setEmail(null);
+    setLoggedIn(false);
   };
 
   if (checking) {
@@ -37,7 +37,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!email) {
+  if (!loggedIn) {
     return (
       <main className="min-h-screen bg-gray-50 text-gray-900">
         <header className="bg-indigo-600 text-white px-4 py-4 shadow">
@@ -58,7 +58,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
             🔑 Google でログイン / 登録
           </a>
           <p className="text-xs text-gray-500">
-            パスワードはこのアプリでは保存しません。初めての方は、ログインすると自動で登録されます。
+            パスワードとメールアドレスは、このアプリでは保存しません。初めての方は、ログインすると自動で登録されます。
           </p>
         </div>
       </main>
@@ -68,7 +68,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   return (
     <>
       <div className="bg-gray-100 text-xs text-gray-600 px-4 py-1 flex items-center justify-between">
-        <span>👤 {email}</span>
+        <span>👤 ログイン中</span>
         <button onClick={logout} className="text-indigo-600">
           ログアウト
         </button>
