@@ -30,7 +30,7 @@ export default async function handler(
     if (action === "me" && req.method === "GET") {
       const user = await getUser(req);
       if (!user) return res.status(401).json({ error: "ログインしてください" });
-      return res.status(200).json({ email: user.email });
+      return res.status(200).json({ ok: true });
     }
 
     if (action === "logout" && req.method === "POST") {
@@ -97,17 +97,28 @@ export default async function handler(
         return res.redirect("/?error=login");
       }
       const info = await infoRes.json();
-      if (!info.email || info.email_verified !== true) {
-        console.error("oauth email not verified", Boolean(info.email), info.email_verified);
+      const sub = String(info.sub ?? "");
+      if (!sub) {
+        console.error("oauth sub missing");
         return res.redirect("/?error=login");
       }
 
-      const email = String(info.email).trim().toLowerCase();
-      const user = await prisma.user.upsert({
-        where: { email },
-        update: {},
-        create: { email },
-      });
+      // メールアドレスは保存しない。Googleが各ユーザーに振る固定IDだけを保存する。
+      const key = `g:${sub}`;
+      let user = await prisma.user.findUnique({ where: { googleId: key } });
+      if (!user) {
+        // 以前のメールアドレスで登録済みのアカウントは、初回ログイン時にIDへ切り替える（メールは消える）
+        const legacy =
+          info.email && info.email_verified === true
+            ? String(info.email).trim().toLowerCase()
+            : "";
+        const old = legacy
+          ? await prisma.user.findUnique({ where: { googleId: legacy } })
+          : null;
+        user = old
+          ? await prisma.user.update({ where: { id: old.id }, data: { googleId: key } })
+          : await prisma.user.create({ data: { googleId: key } });
+      }
       await createSession(res, user.id);
       return res.redirect("/");
     }
