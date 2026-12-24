@@ -12,7 +12,7 @@ generator client {
 
 model User {
   id           String    @id @default(uuid())
-  email        String    @unique
+  googleId     String    @unique @map("email")
   createdAt    DateTime  @default(now())
   episodes     Episode[]
   sessions     Session[]
